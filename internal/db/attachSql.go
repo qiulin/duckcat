@@ -17,7 +17,7 @@ func QuoteIdentifier(identifier string) string {
 	return `"` + strings.ReplaceAll(identifier, `"`, `""`) + `"`
 }
 
-func quoteStringLiteral(value string) string { return QuoteStringLiteral(value) }
+func quoteStringLiteral(value string) string   { return QuoteStringLiteral(value) }
 func quoteIdentifier(identifier string) string { return QuoteIdentifier(identifier) }
 
 // ResolveAttachAlias returns the effective DuckDB database alias for an Attach entry.
@@ -38,6 +38,29 @@ func ResolveAttachAlias(data Attach) string {
 	return strings.TrimSuffix(base, ext)
 }
 
+// NormalizeQuackSSLMode returns the canonical Quack transport mode: "" for
+// auto (DuckDB's local/remote default), "http" for plain HTTP, or "https".
+func NormalizeQuackSSLMode(mode string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", "auto":
+		return "", nil
+	case "http":
+		return "http", nil
+	case "https":
+		return "https", nil
+	default:
+		return "", fmt.Errorf("invalid Quack SSL mode %q (use auto, http, or https)", mode)
+	}
+}
+
+// ValidateQuackURI checks that path uses the quack: URI scheme.
+func ValidateQuackURI(path string) error {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(path)), "quack:") {
+		return errors.New("Quack path must be a quack: URI (e.g. quack:localhost:9494)")
+	}
+	return nil
+}
+
 func attachSql(data Attach) (string, error) {
 	if strings.TrimSpace(data.Path) == "" {
 		return "", errors.New("attach path is required")
@@ -46,6 +69,11 @@ func attachSql(data Attach) (string, error) {
 	attachType := strings.ToLower(strings.TrimSpace(data.Type))
 	if attachType == "" {
 		attachType = "duckdb"
+	}
+	if attachType == "quack" {
+		if err := ValidateQuackURI(data.Path); err != nil {
+			return "", err
+		}
 	}
 
 	chunks := []string{
@@ -62,6 +90,25 @@ func attachSql(data Attach) (string, error) {
 	}
 
 	options := []string{"TYPE " + quoteStringLiteral(attachType)}
+
+	if attachType == "quack" {
+		if token := strings.TrimSpace(data.Token); token != "" {
+			options = append(options, "TOKEN "+quoteStringLiteral(token))
+		}
+		sslMode, err := NormalizeQuackSSLMode(data.SSLMode)
+		if err != nil {
+			return "", err
+		}
+		switch sslMode {
+		case "http":
+			options = append(options, "DISABLE_SSL true")
+		case "https":
+			options = append(options, "DISABLE_SSL false")
+		}
+		if fingerprint := strings.TrimSpace(data.SSLFingerprint); fingerprint != "" {
+			options = append(options, "SSL_FINGERPRINT "+quoteStringLiteral(fingerprint))
+		}
+	}
 
 	if data.Readonly {
 		options = append(options, "READ_ONLY")

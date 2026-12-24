@@ -16,13 +16,16 @@ import (
 
 func toDBAttach(att config.Attach) db.Attach {
 	return db.Attach{
-		Id:       att.Id,
-		Title:    att.Title,
-		Type:     att.Type,
-		Path:     att.Path,
-		Alias:    att.Alias,
-		Manual:   att.Manual,
-		Readonly: att.Readonly,
+		Id:             att.Id,
+		Title:          att.Title,
+		Type:           att.Type,
+		Path:           att.Path,
+		Alias:          att.Alias,
+		Manual:         att.Manual,
+		Readonly:       att.Readonly,
+		Token:          att.Token,
+		SSLMode:        att.SSLMode,
+		SSLFingerprint: att.SSLFingerprint,
 	}
 }
 
@@ -77,16 +80,25 @@ func (a *Module) OpenEdit(att config.Attach) {
 	if dbType == "" {
 		dbType = "duckdb"
 	}
+	token, sslMode, fingerprint := "", "", ""
+	if dbType == "quack" {
+		token = att.Token
+		sslMode, _ = db.NormalizeQuackSSLMode(att.SSLMode)
+		fingerprint = att.SSLFingerprint
+	}
 	a.Dialog = DialogState{
-		Open:     true,
-		Editing:  true,
-		id:       att.Id,
-		Title:    att.Title,
-		dbType:   dbType,
-		Path:     att.Path,
-		Alias:    att.Alias,
-		Manual:   att.Manual,
-		readonly: att.Readonly,
+		Open:           true,
+		Editing:        true,
+		id:             att.Id,
+		Title:          att.Title,
+		dbType:         dbType,
+		Path:           att.Path,
+		Alias:          att.Alias,
+		Manual:         att.Manual,
+		readonly:       att.Readonly,
+		Token:          token,
+		SSLMode:        sslMode,
+		SSLFingerprint: fingerprint,
 	}
 }
 
@@ -231,10 +243,27 @@ func (a *Module) submitAttachDialog() {
 		d.Err = errors.New("Path or connection string is required.")
 		return
 	}
+	if dbType == "quack" {
+		if err := db.ValidateQuackURI(pathVal); err != nil {
+			d.Err = err
+			return
+		}
+	}
 	alias := strings.TrimSpace(d.Alias)
 	if dbType != "duckdb" && alias == "" {
 		d.Err = fmt.Errorf("Alias is required for attach type %q.", dbType)
 		return
+	}
+	token, sslMode, sslFingerprint := "", "", ""
+	if dbType == "quack" {
+		var err error
+		sslMode, err = db.NormalizeQuackSSLMode(d.SSLMode)
+		if err != nil {
+			d.Err = err
+			return
+		}
+		token = strings.TrimSpace(d.Token)
+		sslFingerprint = strings.TrimSpace(d.SSLFingerprint)
 	}
 	title := strings.TrimSpace(d.Title)
 	if title == "" {
@@ -257,13 +286,16 @@ func (a *Module) submitAttachDialog() {
 		}
 		prev := a.Config.Attachs[idx]
 		updated := config.Attach{
-			Id:       d.id,
-			Title:    title,
-			Type:     dbType,
-			Path:     pathVal,
-			Alias:    alias,
-			Manual:   d.Manual,
-			Readonly: d.readonly,
+			Id:             d.id,
+			Title:          title,
+			Type:           dbType,
+			Path:           pathVal,
+			Alias:          alias,
+			Manual:         d.Manual,
+			Readonly:       d.readonly,
+			Token:          token,
+			SSLMode:        sslMode,
+			SSLFingerprint: sslFingerprint,
 		}
 		a.Config.Attachs[idx] = updated
 		if err := a.SaveConfig(); err != nil {
@@ -277,13 +309,16 @@ func (a *Module) submitAttachDialog() {
 	}
 
 	created := config.Attach{
-		Id:       a.nextAttachID(),
-		Title:    title,
-		Type:     dbType,
-		Path:     pathVal,
-		Alias:    alias,
-		Manual:   d.Manual,
-		Readonly: d.readonly,
+		Id:             a.nextAttachID(),
+		Title:          title,
+		Type:           dbType,
+		Path:           pathVal,
+		Alias:          alias,
+		Manual:         d.Manual,
+		Readonly:       d.readonly,
+		Token:          token,
+		SSLMode:        sslMode,
+		SSLFingerprint: sslFingerprint,
 	}
 	a.Config.Attachs = append(a.Config.Attachs, created)
 	if err := a.SaveConfig(); err != nil {

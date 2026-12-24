@@ -1179,6 +1179,153 @@ func TestSidebarAttachsCRUDAndManualAttach(t *testing.T) {
 	}
 }
 
+func TestSidebarQuackAttachDialogPersistsOptions(t *testing.T) {
+	h := newTestHarness(t)
+
+	if err := h.tester.Click("Attachs"); err != nil {
+		t.Fatalf("click Attachs switch: %v", err)
+	}
+	h.pump()
+	if err := h.tester.Click("Add Attach"); err != nil {
+		t.Fatalf("click Add Attach: %v", err)
+	}
+	h.pump()
+	if err := h.tester.Click("quack"); err != nil {
+		t.Fatalf("click quack type: %v", err)
+	}
+	h.pump()
+	for _, label := range []string{"Token", "SSL Fingerprint", "SSL Mode"} {
+		if !h.tester.HasText(label) {
+			t.Fatalf("expected Quack field %q in dialog, texts=%v", label, h.tester.Texts())
+		}
+	}
+
+	d := &h.app.Attach.Dialog
+	d.Title = "Quack Remote"
+	d.Path = "quack:db.example.com:9494"
+	d.Alias = "remote"
+	d.Manual = true
+	d.Token = "  secret-token  "
+	d.SSLMode = "http"
+	d.SSLFingerprint = "  AA:BB:CC  "
+	h.pump()
+
+	if err := h.tester.Click("Save"); err != nil {
+		t.Fatalf("click Save Quack attach: %v", err)
+	}
+	h.pump()
+	if h.app.Attach.Dialog.Open {
+		t.Fatalf("expected attach dialog closed after Save, err=%v", h.app.Attach.Dialog.Err)
+	}
+
+	cfg, err := config.Load(h.app.ConfigFile)
+	if err != nil || len(cfg.Attachs) != 1 {
+		t.Fatalf("load config: err=%v cfg=%+v", err, cfg)
+	}
+	got := cfg.Attachs[0]
+	if got.Type != "quack" || got.Path != "quack:db.example.com:9494" || got.Alias != "remote" || !got.Manual {
+		t.Fatalf("unexpected persisted Quack attach: %+v", got)
+	}
+	if got.Token != "secret-token" || got.SSLMode != "http" || got.SSLFingerprint != "AA:BB:CC" {
+		t.Fatalf("Quack options not persisted/trimmed: %+v", got)
+	}
+
+	// Edit restores Quack fields and persists a different SSL mode.
+	if err := h.tester.Click("Edit Quack Remote"); err != nil {
+		t.Fatalf("click Edit Quack Remote: %v", err)
+	}
+	h.pump()
+	d = &h.app.Attach.Dialog
+	if !d.Open || !d.Editing || d.Token != "secret-token" || d.SSLMode != "http" || d.SSLFingerprint != "AA:BB:CC" {
+		t.Fatalf("unexpected Quack edit dialog: %+v", d)
+	}
+	if err := h.tester.Click("HTTPS"); err != nil {
+		t.Fatalf("click HTTPS SSL mode: %v", err)
+	}
+	h.pump()
+	if d.SSLMode != "https" {
+		t.Fatalf("expected HTTPS SSL mode, got %q", d.SSLMode)
+	}
+	if err := h.tester.Click("Save"); err != nil {
+		t.Fatalf("click Save edited Quack attach: %v", err)
+	}
+	h.pump()
+	cfg, err = config.Load(h.app.ConfigFile)
+	if err != nil || len(cfg.Attachs) != 1 || cfg.Attachs[0].SSLMode != "https" {
+		t.Fatalf("expected https SSL mode in config, err=%v cfg=%+v", err, cfg)
+	}
+
+	// Switching away from Quack clears Quack-only credentials and options.
+	if err := h.tester.Click("Edit Quack Remote"); err != nil {
+		t.Fatalf("click Edit Quack Remote again: %v", err)
+	}
+	h.pump()
+	if err := h.tester.Click("duckdb"); err != nil {
+		t.Fatalf("click duckdb type: %v", err)
+	}
+	h.pump()
+	if h.tester.HasText("SSL Fingerprint") {
+		t.Fatalf("did not expect Quack fields for duckdb type, texts=%v", h.tester.Texts())
+	}
+	if err := h.tester.Click("Save"); err != nil {
+		t.Fatalf("click Save after switching type: %v", err)
+	}
+	h.pump()
+	cfg, err = config.Load(h.app.ConfigFile)
+	if err != nil || len(cfg.Attachs) != 1 {
+		t.Fatalf("load config after type switch: err=%v cfg=%+v", err, cfg)
+	}
+	got = cfg.Attachs[0]
+	if got.Type != "duckdb" || got.Token != "" || got.SSLMode != "" || got.SSLFingerprint != "" {
+		t.Fatalf("expected Quack options cleared after switching type, got %+v", got)
+	}
+}
+
+func TestQuackAttachDialogRejectsInvalidURI(t *testing.T) {
+	h := newTestHarness(t)
+
+	if err := h.tester.Click("Attachs"); err != nil {
+		t.Fatalf("click Attachs switch: %v", err)
+	}
+	h.pump()
+	if err := h.tester.Click("Add Attach"); err != nil {
+		t.Fatalf("click Add Attach: %v", err)
+	}
+	h.pump()
+	if err := h.tester.Click("quack"); err != nil {
+		t.Fatalf("click quack type: %v", err)
+	}
+	h.pump()
+
+	d := &h.app.Attach.Dialog
+	d.Title = "Bad Quack"
+	d.Path = "localhost:9494"
+	d.Alias = "bad"
+	d.Token = "token"
+	d.Manual = true
+	h.pump()
+	if err := h.tester.Click("Save"); err != nil {
+		t.Fatalf("click Save invalid Quack attach: %v", err)
+	}
+	h.pump()
+	if !d.Open || d.Err == nil || !strings.Contains(d.Err.Error(), "quack: URI") {
+		t.Fatalf("expected open dialog with quack URI error, got open=%v err=%v", d.Open, d.Err)
+	}
+	if len(h.app.Config.Attachs) != 0 {
+		t.Fatalf("invalid Quack attach was persisted: %+v", h.app.Config.Attachs)
+	}
+
+	d.Path = "quack:localhost:9494"
+	h.pump()
+	if err := h.tester.Click("Save"); err != nil {
+		t.Fatalf("click Save fixed Quack attach: %v", err)
+	}
+	h.pump()
+	if d.Open {
+		t.Fatalf("expected dialog closed after fixing path, err=%v", d.Err)
+	}
+}
+
 func TestSidebarExtensionsStartupAndManagement(t *testing.T) {
 	h := newTestHarness(t)
 

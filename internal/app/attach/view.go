@@ -6,6 +6,7 @@ import (
 	"duckcat/internal/components/lucide"
 	modalsize "duckcat/internal/components/modal"
 	"duckcat/internal/config"
+	"duckcat/internal/theme"
 	"fmt"
 	"slices"
 	"strings"
@@ -51,7 +52,7 @@ func (a *Module) View(c *ui.Context) {
 			switch {
 			case strings.TrimSpace(att.Path) == ":memory:":
 				icon = lucide.IconDatabaseMemory
-			case dbType == "postgres" || dbType == "mysql":
+			case dbType == "postgres" || dbType == "mysql" || dbType == "quack":
 				icon = lucide.IconServer
 			}
 			iconCol := p.Muted
@@ -213,6 +214,8 @@ func (a *Module) DialogView(c *ui.Context) {
 				pathPlaceholder = "host=localhost port=3306 user=root password=... database=test"
 			} else if d.dbType == "sqlite" {
 				pathPlaceholder = "/path/to/sqlite.db"
+			} else if d.dbType == "quack" {
+				pathPlaceholder = "quack:host:9494"
 			}
 
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
@@ -236,6 +239,10 @@ func (a *Module) DialogView(c *ui.Context) {
 					PlaceholderColor(p.Placeholder).FillWidth().OnSubmit(a.submitAttachDialog)
 			})
 
+			if d.dbType == "quack" {
+				a.quackFieldsView(c, d, p)
+			}
+
 			ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
 				ui.Checkbox(c, &d.Manual, "Manual attach")
 				ui.Checkbox(c, &d.readonly, "Read-only")
@@ -256,4 +263,58 @@ func (a *Module) DialogView(c *ui.Context) {
 		preferredW = modalsize.Compact
 	}
 	modal.Width(modalsize.Width(windowWidth, preferredW)).Label("Attach dialog")
+}
+
+func (a *Module) quackFieldsView(c *ui.Context, d *DialogState, p *theme.Palette) {
+	t := c.Theme()
+
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
+		ui.Text(c, "Token").FontSize(12).TextColor(p.Muted)
+		ui.TextInput(c.Key("attach-quack-token"), &d.Token).Label("Quack token").
+			Placeholder("Optional if a matching quack secret exists").
+			PlaceholderColor(p.Placeholder).FillWidth().Password().MinWidth(0).
+			OnSubmit(a.submitAttachDialog)
+	})
+
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
+		ui.Text(c, "SSL Fingerprint").FontSize(12).TextColor(p.Muted)
+		ui.TextInput(c.Key("attach-quack-ssl-fingerprint"), &d.SSLFingerprint).Label("SSL fingerprint").
+			Placeholder("Self-signed certificate fingerprint (optional)").
+			PlaceholderColor(p.Placeholder).FillWidth().MinWidth(0).
+			OnSubmit(a.submitAttachDialog)
+	})
+
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
+		ui.Text(c, "SSL Mode").FontSize(12).TextColor(p.Muted)
+		selected := quackSSLModeIndex(d.SSLMode)
+		seg := ui.SegmentedBase(c.Key("attach-quack-ssl-mode"), &selected, len(quackSSLModeValues))
+		seg.Track.FillWidth().Height(26).Padding(2).Gap(2).Radius(6).
+			Background(p.Surface).Border(a.BorderWidth(), t.Border).
+			Label("Quack SSL mode").OnChange(func() {
+			if selected >= 0 && selected < len(quackSSLModeValues) {
+				d.SSLMode = quackSSLModeValues[selected]
+				d.Err = nil
+			}
+		}).Children(func() {
+			for i, label := range quackSSLModeLabels {
+				s := seg.Segment(i)
+				active := selected == i
+				s.Grow(1).FillHeight().Radius(4).Label(label)
+				if active {
+					s.Background(p.Active)
+				} else if s.Hovered() {
+					s.Background(p.Hover)
+				}
+				s.Children(func() {
+					col := p.Muted
+					if active || s.Hovered() {
+						col = p.Text
+					}
+					ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(col).SingleLine()
+				})
+			}
+		})
+		ui.Text(c, "Auto uses HTTP for localhost and HTTPS for remote hosts.").
+			FontSize(11).TextColor(p.Faint).FillWidth()
+	})
 }

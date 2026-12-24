@@ -71,13 +71,16 @@ func (d *DB) Close() error {
 }
 
 type Attach struct {
-	Id       int64
-	Title    string
-	Type     string
-	Path     string
-	Alias    string
-	Manual   bool
-	Readonly bool
+	Id             int64
+	Title          string
+	Type           string
+	Path           string
+	Alias          string
+	Manual         bool
+	Readonly       bool
+	Token          string
+	SSLMode        string
+	SSLFingerprint string
 }
 
 func (d *DB) Attach(data Attach) error {

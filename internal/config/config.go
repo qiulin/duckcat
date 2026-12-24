@@ -9,13 +9,16 @@ import (
 )
 
 type Attach struct {
-	Id       int64  `yaml:"id"`
-	Title    string `yaml:"title"`
-	Type     string `yaml:"type"`
-	Path     string `yaml:"path"`
-	Alias    string `yaml:"alias"`
-	Manual   bool   `yaml:"manual"` // Manual attach
-	Readonly bool   `yaml:"readonly"`
+	Id             int64  `yaml:"id"`
+	Title          string `yaml:"title"`
+	Type           string `yaml:"type"`
+	Path           string `yaml:"path"`
+	Alias          string `yaml:"alias"`
+	Manual         bool   `yaml:"manual"` // Manual attach
+	Readonly       bool   `yaml:"readonly"`
+	Token          string `yaml:"token,omitempty"`
+	SSLMode        string `yaml:"ssl_mode,omitempty"`        // Quack: "", "http", or "https"
+	SSLFingerprint string `yaml:"ssl_fingerprint,omitempty"` // Quack: expected server certificate fingerprint
 }
 
 type Appearance struct {

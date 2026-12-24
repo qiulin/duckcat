@@ -28,6 +28,7 @@ Built in Go with <a href="https://github.com/egoist/mygo">MyGo</a> and <a href="
 - **Data Export**: Export query results as CSV, XLSX, JSON, or NDJSON.
 - **Column Renderers**: Display images, badges, and other formatted values directly in query results. See [Column Renderers](./docs/column-renderers.md).
 - **Extension Management**: Install and load DuckDB extensions from the app.
+- **Quack Remote Connections**: Attach Quack servers with token authentication, SSL mode selection, and self-signed certificate fingerprints.
 - **Customizable Appearance**: Choose from 12 built-in themes, switch between light and dark modes, or load custom themes.
 - **Auto-Updates**: Check for new releases from the application menu.
 
