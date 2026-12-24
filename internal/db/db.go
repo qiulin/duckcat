@@ -157,7 +157,8 @@ type Table struct {
 }
 
 func (d *DB) GetTables(database string, schema string) ([]Table, error) {
-	rows, err := d.DB.Query(`select schema_name, table_name, comment, estimated_size, column_count, index_count
+	rows, err := d.DB.Query(`select schema_name, table_name, comment,
+			coalesce(estimated_size, 0), coalesce(column_count, 0), coalesce(index_count, 0)
 		from duckdb_tables()
 		where database_name = ? and schema_name = ? and internal is false
 		order by table_name asc`, database, schema)
