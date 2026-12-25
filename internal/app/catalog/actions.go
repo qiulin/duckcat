@@ -113,7 +113,12 @@ func (a *Module) fetchTables(name string, parent, node *Node) {
 	node.Loading = true
 	window, database, schema, epoch := a.MainWindow, a.DB, node.Label, a.schemaEpoch
 	go func() {
-		items, err := database.GetTables(name, schema)
+		tables, tableErr := database.GetTables(name, schema)
+		views, viewErr := database.GetViews(name, schema)
+		err := tableErr
+		if err == nil {
+			err = viewErr
+		}
 		a.DispatchFor(window, func() {
 			if epoch != a.schemaEpoch || !a.hasDatabase(parent) || !hasChild(parent, node) {
 				return
@@ -125,9 +130,12 @@ func (a *Module) fetchTables(name string, parent, node *Node) {
 			}
 			node.Loaded = true
 			node.stale = false
-			node.Children = make([]Node, len(items))
-			for i, item := range items {
-				node.Children[i] = Node{Type: "table", Label: item.Name, Value: item}
+			node.Children = make([]Node, 0, len(tables)+len(views))
+			for _, item := range tables {
+				node.Children = append(node.Children, Node{Type: "table", Label: item.Name, Value: item})
+			}
+			for _, item := range views {
+				node.Children = append(node.Children, Node{Type: "view", Label: item.Name, Value: item})
 			}
 		})
 	}()

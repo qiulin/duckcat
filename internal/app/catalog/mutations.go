@@ -10,7 +10,7 @@ import (
 
 func (target dropTarget) qualifiedName() string {
 	name := db.QuoteIdentifier(target.Database) + "." + db.QuoteIdentifier(target.Schema)
-	if target.Kind == "TABLE" {
+	if target.Kind == "TABLE" || target.Kind == "VIEW" {
 		name += "." + db.QuoteIdentifier(target.Name)
 	}
 	return name
@@ -59,7 +59,7 @@ func (a *Module) submitDrop() {
 		return
 	}
 	target := dialog.Target
-	if target.Kind != "TABLE" && target.Kind != "SCHEMA" {
+	if target.Kind != "TABLE" && target.Kind != "VIEW" && target.Kind != "SCHEMA" {
 		return
 	}
 	a.Busy, dialog.Busy, dialog.Err = true, true, nil
@@ -88,6 +88,8 @@ func (a *Module) DialogView(c *ui.Context) {
 	kind := "Table"
 	if dialog.Target.Kind == "SCHEMA" {
 		kind = "Schema"
+	} else if dialog.Target.Kind == "VIEW" {
+		kind = "View"
 	}
 	popup := ui.Modal(c.Key("catalog-drop-dialog"), &dialog.Open, func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {

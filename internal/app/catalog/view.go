@@ -95,6 +95,8 @@ func (a *Module) databaseNodeView(c *ui.Context, tree ui.TreeParts, root, node *
 		if node.Open {
 			icon = lucide.IconFolderOpen
 		}
+	case "view":
+		icon = lucide.IconEye
 	}
 	// Start guarded loads before building the row so its indicator is current.
 	if node.Open {
@@ -128,6 +130,11 @@ func (a *Module) databaseNodeView(c *ui.Context, tree ui.TreeParts, root, node *
 			if m.Item("DROP Table…").Danger().Disabled(disabled || database.Readonly).Chosen() {
 				a.DropDialog = dropDialog{Open: true, Target: dropTarget{Kind: "TABLE", Database: database.Name, Schema: table.Schema, Name: table.Name}}
 			}
+		case "view":
+			view := node.Value.(db.View)
+			if m.Item("DROP View…").Danger().Disabled(disabled || database.Readonly).Chosen() {
+				a.DropDialog = dropDialog{Open: true, Target: dropTarget{Kind: "VIEW", Database: database.Name, Schema: view.Schema, Name: view.Name}}
+			}
 		}
 	}, frosted.MenuOptions())
 	item.Group(func() {
@@ -135,7 +142,7 @@ func (a *Module) databaseNodeView(c *ui.Context, tree ui.TreeParts, root, node *
 			return
 		}
 		if node.Loaded && len(node.Children) == 0 {
-			label := "No tables"
+			label := "No tables or views"
 			if node.Type == "database" {
 				label = "No schemas"
 			}
